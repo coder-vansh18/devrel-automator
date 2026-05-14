@@ -9,17 +9,17 @@ import { useEffect, useState } from 'react'
 function AnimatedScore({ value, color }) {
   const [display, setDisplay] = useState(0)
   useEffect(() => {
-    let raf
+    let rafId = 0
     const start = performance.now()
     const dur = 1200
     const tick = (t) => {
       const p = Math.min(1, (t - start) / dur)
       const eased = 1 - Math.pow(1 - p, 3)
       setDisplay(Math.round(eased * value))
-      if (p < 1) raf = requestAnimationFrame(tick)
+      if (p < 1) rafId = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    rafId = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(rafId)
   }, [value])
   return <span style={{ color }}>{display}</span>
 }

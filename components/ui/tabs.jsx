@@ -1,86 +1,101 @@
 'use client'
 
-import { useState } from 'react'
+import { createContext, useContext, useCallback, useMemo, useState } from 'react'
+import { cn } from '@/lib/utils'
 
-export function Tabs({ defaultValue, children, className = "" }) {
-  const [activeTab, setActiveTab] = useState(defaultValue)
+const TabsContext = createContext(null)
+
+function useTabsContext(component) {
+  const ctx = useContext(TabsContext)
+  if (!ctx) {
+    throw new Error(`${component} must be used within <Tabs>`)
+  }
+  return ctx
+}
+
+/**
+ * @param {object} props
+ * @param {string} props.defaultValue
+ * @param {string} [props.value]
+ * @param {(value: string) => void} [props.onValueChange]
+ * @param {string} [props.className]
+ * @param {import('react').ReactNode} props.children
+ */
+export function Tabs({ defaultValue, value, onValueChange, children, className }) {
+  const [internal, setInternal] = useState(defaultValue)
+  const isControlled = value !== undefined
+  const activeTab = isControlled ? value : internal
+
+  const setActiveTab = useCallback(
+    (next) => {
+      if (!isControlled) setInternal(next)
+      onValueChange?.(next)
+    },
+    [isControlled, onValueChange]
+  )
+
+  const ctx = useMemo(
+    () => ({ activeTab, setActiveTab }),
+    [activeTab, setActiveTab]
+  )
 
   return (
-    <div className={className}>
-      {Array.isArray(children)
-        ? children.map((child) =>
-            child?.type?.name === 'TabsList'
-              ? {
-                  ...child,
-                  props: {
-                    ...child.props,
-                    activeTab,
-                    setActiveTab,
-                  },
-                }
-              : child
-          )
-        : children}
-    </div>
+    <TabsContext.Provider value={ctx}>
+      <div className={className}>{children}</div>
+    </TabsContext.Provider>
   )
 }
 
-export function TabsList({
-  children,
-  activeTab,
-  setActiveTab,
-  className = "",
-}) {
-  return (
-    <div className={`flex gap-2 ${className}`}>
-      {Array.isArray(children)
-        ? children.map((child) =>
-            child?.props?.value
-              ? {
-                  ...child,
-                  props: {
-                    ...child.props,
-                    activeTab,
-                    setActiveTab,
-                  },
-                }
-              : child
-          )
-        : children}
-    </div>
-  )
+/**
+ * @param {object} props
+ * @param {string} [props.className]
+ * @param {import('react').ReactNode} props.children
+ */
+export function TabsList({ children, className }) {
+  return <div className={cn('flex gap-2', className)}>{children}</div>
 }
 
-export function TabsTrigger({
-  value,
-  children,
-  activeTab,
-  setActiveTab,
-  className = "",
-}) {
+/**
+ * @param {object} props
+ * @param {string} props.value
+ * @param {string} [props.className]
+ * @param {import('react').ReactNode} props.children
+ */
+export function TabsTrigger({ value, children, className }) {
+  const { activeTab, setActiveTab } = useTabsContext('TabsTrigger')
   const active = activeTab === value
 
   return (
     <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      data-state={active ? 'active' : 'inactive'}
       onClick={() => setActiveTab(value)}
-      className={`px-4 py-2 rounded-lg transition ${
-        active
-          ? 'bg-violet-600 text-white'
-          : 'bg-white/5 text-gray-300'
-      } ${className}`}
+      className={cn(
+        'px-4 py-2 rounded-lg transition',
+        active ? 'bg-violet-600 text-white' : 'bg-white/5 text-gray-300',
+        className
+      )}
     >
       {children}
     </button>
   )
 }
 
-export function TabsContent({
-  value,
-  activeTab,
-  children,
-  className = "",
-}) {
+/**
+ * @param {object} props
+ * @param {string} props.value
+ * @param {string} [props.className]
+ * @param {import('react').ReactNode} props.children
+ */
+export function TabsContent({ value, children, className }) {
+  const { activeTab } = useTabsContext('TabsContent')
   if (value !== activeTab) return null
 
-  return <div className={className}>{children}</div>
+  return (
+    <div role="tabpanel" className={className}>
+      {children}
+    </div>
+  )
 }

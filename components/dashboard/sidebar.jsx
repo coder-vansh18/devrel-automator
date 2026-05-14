@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { Sparkles, LayoutDashboard, History, Settings, FileText, BarChart3, BookOpen, Plug, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { ThemeToggle } from '@/components/providers/theme-toggle'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 
 const navItems = [

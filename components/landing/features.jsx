@@ -2,10 +2,10 @@
 
 import { motion } from 'framer-motion'
 import { Card } from '@/components/ui/card'
-import { BadgeCheck, Sparkles, Trophy, Layers, Zap, FileDown } from 'lucide-react'
+import { BadgeCheck, Sparkles, Trophy, Layers, Zap, FileDown, Code2 } from 'lucide-react'
 import { featureCards } from '@/lib/mock-data'
 
-const iconMap = { BadgeCheck, Sparkles, Trophy, Layers, Zap, FileDown }
+const iconMap = { BadgeCheck, Sparkles, Trophy, Layers, Zap, FileDown, Code2 }
 
 export function Features() {
   return (

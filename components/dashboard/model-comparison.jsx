@@ -2,7 +2,6 @@
 
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Progress } from '@/components/ui/progress'
 import { Crown, Layers } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { modelComparisons } from '@/lib/mock-data'

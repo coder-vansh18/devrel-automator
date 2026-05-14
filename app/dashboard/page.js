@@ -16,7 +16,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui/skeleton'
 
-function EmptyState({ onGenerate }) {
+function EmptyState() {
   return (
     <div className="glass border border-white/10 rounded-2xl p-12 text-center relative overflow-hidden">
       <div className="absolute inset-0 grid-pattern opacity-20" />
@@ -84,7 +84,6 @@ export default function DashboardPage() {
       <div className="flex">
         <DashboardSidebar />
         <main className="flex-1 min-w-0">
-          {/* Top bar */}
           <header className="sticky top-0 z-30 glass-strong border-b border-white/10">
             <div className="flex items-center justify-between gap-4 px-4 md:px-8 h-16">
               <div>

@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Sparkles, BadgeCheck, Menu, X } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { ThemeToggle } from '@/components/providers/theme-toggle'
 
 export function Navbar() {
   const [scrolled, setScrolled] = useState(false)
