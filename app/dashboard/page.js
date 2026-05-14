@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { DashboardSidebar } from '@/components/dashboard/sidebar'
 import { InputSection } from '@/components/dashboard/input-section'
 import { RepoIntelSection } from '@/components/dashboard/repo-intel-section'
@@ -12,6 +12,7 @@ import { FinalOutput } from '@/components/dashboard/final-output'
 import { pipelineStages } from '@/lib/mock-data'
 import { parseGitHubRepoUrl } from '@/lib/github/parse-repo-url'
 import { fetchRepoIntelFromApi } from '@/lib/github/fetch-repo-intel-client'
+import { fetchGeneratedContentPack } from '@/lib/ai/generate-client'
 import { Button } from '@/components/ui/button'
 import { Bell, Search, Sparkles } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -54,17 +55,47 @@ export default function DashboardPage() {
   const [githubIntelError, setGithubIntelError] = useState(null)
   const [githubIntelData, setGithubIntelData] = useState(null)
   const [stageDetailOverrides, setStageDetailOverrides] = useState(null)
+  const [contentPack, setContentPack] = useState(null)
 
   const timeoutsRef = useRef([])
   const githubAbortRef = useRef(null)
+  const generateAbortRef = useRef(null)
+  const generationPayloadRef = useRef({
+    repoIntel: null,
+    changelog: '',
+    repoUrl: null,
+  })
 
   useEffect(
     () => () => {
       githubAbortRef.current?.abort()
+      generateAbortRef.current?.abort()
       timeoutsRef.current.forEach(clearTimeout)
     },
     []
   )
+
+  const handleRegeneratePack = useCallback(async () => {
+    const body = generationPayloadRef.current
+    generateAbortRef.current?.abort()
+    const ac = new AbortController()
+    generateAbortRef.current = ac
+    try {
+      const platforms = await fetchGeneratedContentPack(
+        {
+          repoIntel: body.repoIntel || undefined,
+          changelog: body.changelog || undefined,
+          repoUrl: body.repoUrl || undefined,
+        },
+        ac.signal
+      )
+      setContentPack(platforms)
+      toast.success('Content pack refreshed', { description: 'Regenerated from latest context' })
+    } catch (e) {
+      if (e?.name === 'AbortError') return
+      toast.error('Regeneration failed', { description: e instanceof Error ? e.message : 'Unknown error' })
+    }
+  }, [])
 
   const handleGenerate = async ({ repoUrl, changelog }) => {
     const urlTrim = (repoUrl ?? '').trim()
@@ -79,7 +110,14 @@ export default function DashboardPage() {
     const ac = new AbortController()
     githubAbortRef.current = ac
 
+    generateAbortRef.current?.abort()
+    setContentPack(null)
+
+    timeoutsRef.current.forEach(clearTimeout)
+    timeoutsRef.current = []
+
     let scrapeOverride = null
+    let intelForAi = null
 
     if (urlTrim) {
       const parsed = parseGitHubRepoUrl(urlTrim)
@@ -95,6 +133,7 @@ export default function DashboardPage() {
         const data = await fetchRepoIntelFromApi(urlTrim, ac.signal)
         setGithubIntelData(data)
         setGithubIntelStatus('success')
+        intelForAi = data
         const rel = data.releases?.length ?? 0
         const com = data.commits?.length ?? 0
         const readmeOk = data.readme && !data.readme.missing && data.readme.summary
@@ -114,7 +153,39 @@ export default function DashboardPage() {
       setGithubIntelData(null)
     }
 
-    setStageDetailOverrides(scrapeOverride ? { scrape: scrapeOverride } : null)
+    generationPayloadRef.current = {
+      repoIntel: intelForAi,
+      changelog: logTrim,
+      repoUrl: urlTrim || null,
+    }
+
+    setStageDetailOverrides({
+      ...(scrapeOverride ? { scrape: scrapeOverride } : {}),
+      generate: 'Calling OpenAI for multi-platform content (JSON)…',
+    })
+
+    const genAc = new AbortController()
+    generateAbortRef.current = genAc
+
+    const aiBody = {
+      repoIntel: intelForAi ?? undefined,
+      changelog: logTrim || undefined,
+      repoUrl: urlTrim || undefined,
+    }
+
+    const aiPromise = fetchGeneratedContentPack(aiBody, genAc.signal)
+      .then((platforms) => {
+        setContentPack(platforms)
+        return platforms
+      })
+      .catch((e) => {
+        if (e?.name === 'AbortError') return null
+        toast.warning('Using sample content', {
+          description: e instanceof Error ? e.message : 'AI generation unavailable',
+        })
+        setContentPack(null)
+        return null
+      })
 
     setIsGenerating(true)
     setHasResults(false)
@@ -132,12 +203,20 @@ export default function DashboardPage() {
       const t = setTimeout(() => {
         if (i < pipelineStages.length - 1) {
           setCurrentStage(i + 1)
-        } else {
+          return
+        }
+
+        void (async () => {
           setCurrentStage(pipelineStages.length)
+          try {
+            await aiPromise
+          } catch {
+            /* errors handled in aiPromise chain */
+          }
           setIsGenerating(false)
           setHasResults(true)
           toast.success('Content pack ready', { description: '5 platforms · 3 models compared' })
-        }
+        })()
       }, acc)
       timeoutsRef.current.push(t)
     })
@@ -201,12 +280,15 @@ export default function DashboardPage() {
               )}
               {hasResults && (
                 <motion.div key="results" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-6">
-                  <ContentTabs />
+                  <ContentTabs
+                    contentPack={contentPack}
+                    onRegeneratePack={contentPack ? handleRegeneratePack : undefined}
+                  />
                   <div className="grid lg:grid-cols-1 gap-6">
                     <Scoring />
                   </div>
                   <ModelComparison />
-                  <FinalOutput />
+                  <FinalOutput contentPack={contentPack} />
                 </motion.div>
               )}
             </AnimatePresence>

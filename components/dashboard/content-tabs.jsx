@@ -11,20 +11,36 @@ import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 import { useState } from 'react'
 
-export function ContentTabs() {
+/**
+ * @param {object} props
+ * @param {Record<string, { platform: string, content: string, score: number }> | null} [props.contentPack]
+ * @param {(platformKey?: string) => Promise<void>} [props.onRegeneratePack]
+ */
+export function ContentTabs({ contentPack = null, onRegeneratePack }) {
   const [regenerating, setRegenerating] = useState(null)
+
+  const source = contentPack ?? mockContent
 
   const copy = (text, label) => {
     navigator.clipboard.writeText(text)
     toast.success(`Copied ${label} to clipboard`, { description: 'Ready to paste into your editor' })
   }
 
-  const regen = (key) => {
+  const regen = async (key) => {
     setRegenerating(key)
-    setTimeout(() => {
+    try {
+      if (onRegeneratePack) {
+        await onRegeneratePack(key)
+      } else {
+        await new Promise((r) => setTimeout(r, 1500))
+        toast.success('Regenerated successfully', { description: 'New variant ready' })
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Regeneration failed'
+      toast.error('Regeneration failed', { description: msg })
+    } finally {
       setRegenerating(null)
-      toast.success('Regenerated successfully', { description: 'New variant ready' })
-    }, 1500)
+    }
   }
 
   return (
@@ -57,7 +73,7 @@ export function ContentTabs() {
           </TabsList>
 
           {platformTabs.map((p) => {
-            const data = mockContent[p.key]
+            const data = source[p.key]
             if (!data) return null
             return (
               <TabsContent key={p.key} value={p.key} className="mt-0">

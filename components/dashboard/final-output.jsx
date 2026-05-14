@@ -1,5 +1,6 @@
 'use client'
 
+import { useMemo } from 'react'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -8,9 +9,24 @@ import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 import { mockContent } from '@/lib/mock-data'
 
-export function FinalOutput() {
+/**
+ * @param {object} props
+ * @param {Record<string, { platform: string, content: string, score: number }> | null} [props.contentPack]
+ */
+export function FinalOutput({ contentPack = null }) {
+  const pack = contentPack ?? mockContent
+
+  const packScore = useMemo(() => {
+    const vals = Object.values(pack)
+    if (!vals.length) return '91.4'
+    const sum = vals.reduce((a, c) => a + (typeof c.score === 'number' ? c.score : 0), 0)
+    return (sum / vals.length).toFixed(1)
+  }, [pack])
+
   const exportMarkdown = () => {
-    const md = Object.values(mockContent).map((c) => `## ${c.platform}\n\n${c.content}\n`).join('\n---\n\n')
+    const md = Object.values(pack)
+      .map((c) => `## ${c.platform}\n\n${c.content}\n`)
+      .join('\n---\n\n')
     const blob = new Blob([md], { type: 'text/markdown' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -25,7 +41,9 @@ export function FinalOutput() {
   }
 
   const copyAll = () => {
-    const all = Object.values(mockContent).map((c) => `${c.platform}\n\n${c.content}\n`).join('\n---\n\n')
+    const all = Object.values(pack)
+      .map((c) => `${c.platform}\n\n${c.content}\n`)
+      .join('\n---\n\n')
     navigator.clipboard.writeText(all)
     toast.success('Full content pack copied', { description: 'All 5 platforms ready in clipboard' })
   }
@@ -54,21 +72,29 @@ export function FinalOutput() {
             </div>
             <div className="text-right">
               <div className="text-xs text-muted-foreground">Pack Score</div>
-              <div className="text-3xl font-extrabold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent tabular-nums">91.4</div>
+              <div className="text-3xl font-extrabold bg-gradient-to-r from-amber-400 to-orange-400 bg-clip-text text-transparent tabular-nums">
+                {packScore}
+              </div>
             </div>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-6">
-            {Object.entries(mockContent).map(([key, c]) => (
+            {Object.entries(pack).map(([key, c]) => (
               <div key={key} className="glass rounded-lg p-3 border border-white/10">
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">{c.platform.split(' /')[0].split(' ')[0]}</div>
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground truncate">
+                  {c.platform.split(' /')[0].split(' ')[0]}
+                </div>
                 <div className="text-lg font-bold text-emerald-400 font-mono">{c.score}</div>
               </div>
             ))}
           </div>
 
           <div className="flex flex-wrap gap-3">
-            <Button onClick={exportMarkdown} size="lg" className="gap-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 border-0 text-black font-semibold shadow-lg shadow-amber-500/30">
+            <Button
+              onClick={exportMarkdown}
+              size="lg"
+              className="gap-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 border-0 text-black font-semibold shadow-lg shadow-amber-500/30"
+            >
               <FileText className="h-4 w-4" /> Export Markdown
             </Button>
             <Button onClick={exportPDF} size="lg" variant="outline" className="gap-2 glass border-white/15">
