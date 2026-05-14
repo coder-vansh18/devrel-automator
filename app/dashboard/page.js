@@ -3,12 +3,15 @@
 import { useState, useEffect, useRef } from 'react'
 import { DashboardSidebar } from '@/components/dashboard/sidebar'
 import { InputSection } from '@/components/dashboard/input-section'
+import { RepoIntelSection } from '@/components/dashboard/repo-intel-section'
 import { Pipeline } from '@/components/dashboard/pipeline'
 import { ContentTabs } from '@/components/dashboard/content-tabs'
 import { Scoring } from '@/components/dashboard/scoring'
 import { ModelComparison } from '@/components/dashboard/model-comparison'
 import { FinalOutput } from '@/components/dashboard/final-output'
 import { pipelineStages } from '@/lib/mock-data'
+import { parseGitHubRepoUrl } from '@/lib/github/parse-repo-url'
+import { fetchRepoIntelFromApi } from '@/lib/github/fetch-repo-intel-client'
 import { Button } from '@/components/ui/button'
 import { Bell, Search, Sparkles } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -47,19 +50,80 @@ export default function DashboardPage() {
   const [currentStage, setCurrentStage] = useState(-1)
   const [isGenerating, setIsGenerating] = useState(false)
   const [hasResults, setHasResults] = useState(false)
+  const [githubIntelStatus, setGithubIntelStatus] = useState('idle')
+  const [githubIntelError, setGithubIntelError] = useState(null)
+  const [githubIntelData, setGithubIntelData] = useState(null)
+  const [stageDetailOverrides, setStageDetailOverrides] = useState(null)
+
   const timeoutsRef = useRef([])
+  const githubAbortRef = useRef(null)
 
-  useEffect(() => () => timeoutsRef.current.forEach(clearTimeout), [])
+  useEffect(
+    () => () => {
+      githubAbortRef.current?.abort()
+      timeoutsRef.current.forEach(clearTimeout)
+    },
+    []
+  )
 
-  const handleGenerate = ({ repoUrl }) => {
-    if (!repoUrl) {
+  const handleGenerate = async ({ repoUrl, changelog }) => {
+    const urlTrim = (repoUrl ?? '').trim()
+    const logTrim = (changelog ?? '').trim()
+
+    if (!urlTrim && !logTrim) {
       toast.error('Add a GitHub URL or changelog first')
       return
     }
+
+    githubAbortRef.current?.abort()
+    const ac = new AbortController()
+    githubAbortRef.current = ac
+
+    let scrapeOverride = null
+
+    if (urlTrim) {
+      const parsed = parseGitHubRepoUrl(urlTrim)
+      if ('error' in parsed) {
+        toast.error(parsed.error)
+        return
+      }
+
+      setGithubIntelStatus('loading')
+      setGithubIntelError(null)
+
+      try {
+        const data = await fetchRepoIntelFromApi(urlTrim, ac.signal)
+        setGithubIntelData(data)
+        setGithubIntelStatus('success')
+        const rel = data.releases?.length ?? 0
+        const com = data.commits?.length ?? 0
+        const readmeOk = data.readme && !data.readme.missing && data.readme.summary
+        scrapeOverride = `Live: ${com} commits, ${rel} releases, README ${readmeOk ? 'summarized' : 'n/a'} · ${data.fullName}`
+      } catch (e) {
+        if (e?.name === 'AbortError') return
+        const msg = e instanceof Error ? e.message : 'Unknown error'
+        setGithubIntelData(null)
+        setGithubIntelStatus('error')
+        setGithubIntelError(msg)
+        toast.error('GitHub import failed', { description: msg })
+        return
+      }
+    } else {
+      setGithubIntelStatus('idle')
+      setGithubIntelError(null)
+      setGithubIntelData(null)
+    }
+
+    setStageDetailOverrides(scrapeOverride ? { scrape: scrapeOverride } : null)
+
     setIsGenerating(true)
     setHasResults(false)
     setCurrentStage(0)
-    toast.info('Pipeline started', { description: `Analyzing ${repoUrl.replace('https://github.com/', '')}` })
+    toast.info('Pipeline started', {
+      description: urlTrim
+        ? `Analyzing ${urlTrim.replace(/^https?:\/\/(www\.)?github\.com\//i, '')}`
+        : 'Using pasted changelog as source context',
+    })
 
     timeoutsRef.current = []
     let acc = 0
@@ -78,6 +142,8 @@ export default function DashboardPage() {
       timeoutsRef.current.push(t)
     })
   }
+
+  const isFetchingRepo = githubIntelStatus === 'loading'
 
   return (
     <div className="min-h-screen bg-gradient-mesh">
@@ -104,9 +170,23 @@ export default function DashboardPage() {
           </header>
 
           <div className="p-4 md:p-8 space-y-6 max-w-6xl mx-auto">
-            <InputSection onGenerate={handleGenerate} isGenerating={isGenerating} />
+            <InputSection
+              onGenerate={handleGenerate}
+              isGenerating={isGenerating}
+              isFetchingRepo={isFetchingRepo}
+            />
 
-            <Pipeline currentStage={currentStage} isGenerating={isGenerating || hasResults} />
+            <RepoIntelSection
+              status={githubIntelStatus}
+              errorMessage={githubIntelError}
+              data={githubIntelData}
+            />
+
+            <Pipeline
+              currentStage={currentStage}
+              isGenerating={isGenerating || hasResults}
+              stageDetailOverrides={stageDetailOverrides ?? undefined}
+            />
 
             <AnimatePresence mode="wait">
               {!isGenerating && !hasResults && (

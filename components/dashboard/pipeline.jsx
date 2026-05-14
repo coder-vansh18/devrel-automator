@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card'
 import { Check, Loader2, Sparkles } from 'lucide-react'
 import { pipelineStages } from '@/lib/mock-data'
 
-export function Pipeline({ currentStage, isGenerating }) {
+export function Pipeline({ currentStage, isGenerating, stageDetailOverrides }) {
   if (!isGenerating && currentStage < 0) return null
 
   return (
@@ -30,6 +30,10 @@ export function Pipeline({ currentStage, isGenerating }) {
           <div className="space-y-3 relative">
             {pipelineStages.map((stage, i) => {
               const status = i < currentStage ? 'done' : i === currentStage ? 'active' : 'pending'
+              const detail =
+                stageDetailOverrides && stageDetailOverrides[stage.id] != null
+                  ? stageDetailOverrides[stage.id]
+                  : stage.detail
               return (
                 <motion.div
                   key={stage.id}
@@ -64,7 +68,7 @@ export function Pipeline({ currentStage, isGenerating }) {
                         {status === 'done' ? 'Done' : status === 'active' ? 'Running' : 'Queued'}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5">{stage.detail}</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">{detail}</p>
                     {status === 'active' && (
                       <div className="mt-2 h-1 w-full bg-white/5 rounded-full overflow-hidden">
                         <div className="h-full w-1/2 bg-gradient-to-r from-violet-500 to-blue-500 rounded-full animate-shimmer" />
